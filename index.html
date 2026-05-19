@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0f3b5c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Inspección ⚡">
+<meta name="mobile-web-app-capable" content="yes">
+<title>⚡ Inspección Eléctrica</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+:root{
+  --c1:#0f3b5c;--c2:#1d6fa4;--c3:#ffaa33;
+  --bg:#f0f4f8;--card:#fff;--border:rgba(0,0,0,.09);
+  --text:#1e2a3e;--muted:#6b7a90;
+  --green:#16a34a;--red:#dc2626;
+  --safe-t:env(safe-area-inset-top,0px);
+  --safe-b:env(safe-area-inset-bottom,0px);
+}
+html,body{height:100%;overscroll-behavior:none;-webkit-text-size-adjust:100%}
+body{font-family:-apple-system,'SF Pro Text','Helvetica Neue',sans-serif;background:var(--bg);color:var(--text);font-size:14px}
+.app{max-width:480px;margin:0 auto;display:flex;flex-direction:column;min-height:100vh}
+.header{background:var(--c1);color:#fff;padding:calc(12px + var(--safe-t)) 16px 0;position:sticky;top:0;z-index:200}
+.header h1{font-size:17px;font-weight:700}
+.header p{font-size:11px;opacity:.6;margin-top:1px}
+.tabs{display:flex;margin-top:10px}
+.tab{flex:1;padding:9px 2px;text-align:center;font-size:10px;font-weight:700;color:rgba(255,255,255,.5);cursor:pointer;border-bottom:2.5px solid transparent;margin-bottom:-1px;text-transform:uppercase;letter-spacing:.3px;transition:all .2s}
+.tab.active{color:var(--c3);border-bottom-color:var(--c3)}
+.content{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:calc(24px + var(--safe-b))}
+.section{display:none;padding:12px}
+.section.active{display:block}
+.card{background:var(--card);border-radius:16px;padding:14px;margin-bottom:10px;border:.5px solid var(--border)}
+.card-title{font-size:13px;font-weight:700;color:var(--c1);margin-bottom:10px}
+
+/* GPS */
+.gps-box{border-radius:16px;padding:14px;margin-bottom:10px;transition:background .35s}
+.gps-box.off{background:#1e3a4a}
+.gps-box.wait{background:#7c3409}
+.gps-box.on{background:#14532d}
+.gps-box.err{background:#7f1d1d}
+.gps-row{display:flex;align-items:center;gap:10px}
+.gps-info{flex:1;min-width:0}
+.gps-lbl{font-size:10px;font-weight:700;color:rgba(255,255,255,.55);letter-spacing:.5px;text-transform:uppercase;display:flex;align-items:center;gap:5px}
+.dot{width:8px;height:8px;border-radius:50%;background:#fbbf24;flex-shrink:0}
+.dot.on{background:#4ade80;animation:blink 1.4s infinite}
+.dot.err{background:#f87171}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+.gps-coords{font-size:13px;font-weight:600;color:#fff;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.gps-acc{font-size:11px;color:rgba(255,255,255,.55);margin-top:3px}
+.acc-bar{height:3px;background:rgba(255,255,255,.15);border-radius:3px;margin-top:5px;overflow:hidden}
+.acc-fill{height:100%;border-radius:3px;transition:width .5s,background .5s}
+.gps-cta{background:rgba(255,255,255,.15);border:1.5px solid rgba(255,255,255,.3);color:#fff;border-radius:22px;padding:9px 16px;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0;font-family:inherit}
+.gps-cta:active{background:rgba(255,255,255,.28)}
+
+/* AVISO GPS */
+.gps-notice{background:#fff3cd;border:1px solid #ffc107;border-radius:12px;padding:12px 14px;margin-bottom:10px;font-size:12px;color:#7c5400;line-height:1.6;display:none}
+.gps-notice b{display:block;margin-bottom:3px;font-size:13px}
+
+label{display:block;font-size:11px;font-weight:700;color:var(--muted);margin-bottom:4px;margin-top:12px;text-transform:uppercase;letter-spacing:.2px}
+label:first-child{margin-top:0}
+input,select,textarea{width:100%;padding:12px 13px;border:1.5px solid #d1d5db;border-radius:12px;font-size:15px;font-family:inherit;background:#fff;color:var(--text);-webkit-appearance:none;appearance:none;transition:border .2s}
+select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%236b7a90' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 13px center;padding-right:34px}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--c2)}
+textarea{resize:none}
+
+.btn{display:block;width:100%;padding:14px;border:none;border-radius:14px;font-size:15px;font-weight:700;cursor:pointer;text-align:center;font-family:inherit;transition:opacity .15s,transform .15s}
+.btn:active{opacity:.82;transform:scale(.97)}
+.btn-p{background:var(--c1);color:#fff;margin-top:10px}
+.btn-o{background:transparent;color:var(--c1);border:2px solid var(--c1);margin-top:8px}
+.btn-d{background:#fee2e2;color:var(--red);border:2px solid #fca5a5;margin-top:8px}
+.btn-sm{padding:10px;font-size:13px;border-radius:12px}
+.btn-2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.stat{background:#eef6ff;border-radius:14px;padding:12px;text-align:center;border:.5px solid #c3daf5}
+.stat-v{font-size:26px;font-weight:800;color:var(--c1)}
+.stat-l{font-size:11px;color:var(--muted);font-weight:600}
+.stat.w{background:#fff7ed;border-color:#fed7aa}.stat.w .stat-v{color:#c2410c}
+.stat.r{background:#fef2f2;border-color:#fca5a5}.stat.r .stat-v{color:var(--red)}
+
+.map-wrap{border-radius:16px;overflow:hidden;height:230px;margin-bottom:8px;border:.5px solid var(--border)}
+#map{height:100%;width:100%}
+.legend{display:flex;gap:12px;font-size:11px;color:var(--muted);padding:2px 4px 10px;justify-content:center}
+.legend span{display:flex;align-items:center;gap:4px}
+.ldot{width:10px;height:10px;border-radius:50%}
+
+.cb{display:inline-block;padding:5px 12px;border-radius:20px;font-size:12px;font-weight:700;margin-top:6px}
+.cb-d{background:#dcfce7;color:#15803d}
+.cb-l{background:#fef3c7;color:#92400e}
+.cb-f{background:#fee2e2;color:#b91c1c}
+.reubic{font-size:12px;color:var(--muted);margin-top:5px}
+
+.foto-area{border:2px dashed #cbd5e1;border-radius:14px;padding:18px;text-align:center;cursor:pointer;margin-top:8px}
+.foto-area:active{background:#f0f7ff;border-color:var(--c2)}
+.foto-area .fi{font-size:28px}
+.foto-area p{font-size:12px;color:var(--muted);margin-top:4px}
+.foto-grid{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.fthumb{position:relative;width:76px;height:76px}
+.fthumb img{width:100%;height:100%;object-fit:cover;border-radius:12px;border:2px solid var(--c2)}
+.fdel{position:absolute;top:-6px;right:-6px;background:var(--red);color:#fff;border:none;border-radius:50%;width:22px;height:22px;font-size:11px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-weight:700}
+
+.rc{background:#fff;border-radius:14px;padding:13px 14px;border:.5px solid var(--border);margin-bottom:8px}
+.ri{font-weight:800;font-size:16px;color:var(--c1)}
+.rt{font-size:11px;color:var(--muted);margin-top:2px}
+.rd{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.rp{background:#f1f5f9;border-radius:6px;padding:3px 9px;font-size:11px;font-weight:700;color:var(--c1)}
+.rp.wr{background:#fee2e2;color:#b91c1c}
+.rp.ok{background:#f0fdf4;color:#15803d}
+
+.empty{text-align:center;padding:44px 20px;color:var(--muted)}
+.empty .ei{font-size:36px;margin-bottom:8px}
+
+/* INSTRUCCIONES HTTPS */
+.https-card{background:linear-gradient(135deg,#0f3b5c,#1d6fa4);border-radius:16px;padding:18px;margin-bottom:10px;color:#fff;text-align:center}
+.https-card h2{font-size:16px;font-weight:800;margin-bottom:6px}
+.https-card p{font-size:12px;opacity:.8;line-height:1.6}
+.step-box{background:#fff;border-radius:14px;padding:14px;margin-bottom:10px;border:.5px solid var(--border)}
+.step-box h3{font-size:13px;font-weight:700;color:var(--c1);margin-bottom:10px}
+.step{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:.5px solid var(--border)}
+.step:last-child{border-bottom:none;padding-bottom:0}
+.sn{width:26px;height:26px;border-radius:50%;background:var(--c1);color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex-shrink:0;margin-top:1px}
+.st b{display:block;font-size:13px;color:var(--text);margin-bottom:2px}
+.st span{font-size:12px;color:var(--muted);line-height:1.55}
+.url-box{background:#f0f7ff;border:1.5px solid #bcd4ea;border-radius:10px;padding:10px 12px;font-size:13px;font-weight:700;color:var(--c1);word-break:break-all;margin-top:6px;text-align:center}
+.tip{background:#f0fdf4;border:.5px solid #bbf7d0;border-radius:12px;padding:11px 13px;font-size:12px;color:#166534;line-height:1.65;margin-bottom:10px}
+.tip b{display:block;font-weight:700;margin-bottom:3px;font-size:13px}
+
+.toast{position:fixed;bottom:calc(22px + var(--safe-b));left:50%;transform:translateX(-50%);background:#1e293b;color:#fff;padding:12px 20px;border-radius:14px;font-size:13px;font-weight:600;z-index:9999;opacity:0;transition:opacity .3s;max-width:90vw;text-align:center;pointer-events:none}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="header">
+    <h1>⚡ Inspección Eléctrica</h1>
+    <p id="hdr-fecha">—</p>
+    <div class="tabs">
+      <div class="tab active" onclick="sw('form')">Registrar</div>
+      <div class="tab" onclick="sw('map')">Mapa</div>
+      <div class="tab" onclick="sw('list')">Lista</div>
+      <div class="tab" onclick="sw('data')">Datos</div>
+      <div class="tab" onclick="sw('gps-help')">📡 GPS</div>
+    </div>
+  </div>
+
+  <div class="content">
+
+    <!-- FORM -->
+    <div id="sec-form" class="section active">
+
+      <!-- AVISO si no hay HTTPS -->
+      <div class="gps-notice" id="gps-notice">
+        <b>⚠️ GPS requiere conexión segura (HTTPS)</b>
+        Estás abriendo la app como archivo local. El GPS solo funciona cuando la app se sirve por HTTPS.
+        Ve a la pestaña <b>📡 GPS</b> para ver cómo activarlo fácilmente (1 minuto, gratis).
+      </div>
+
+      <div id="gps-box" class="gps-box off">
+        <div class="gps-row">
+          <div class="gps-info">
+            <div class="gps-lbl"><span class="dot" id="gdot"></span>Ubicación GPS</div>
+            <div class="gps-coords" id="gtext">Toca "Activar" para iniciar</div>
+            <div class="acc-bar"><div class="acc-fill" id="abar" style="width:0%"></div></div>
+            <div class="gps-acc" id="gacc"></div>
+          </div>
+          <button class="gps-cta" id="gbtn" onclick="toggleGPS()">Activar</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">📋 Datos del poste</div>
+        <label>ID del poste *</label>
+        <input type="text" id="f-id" placeholder="Ej: P-101" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
+        <label>Tipo de estructura *</label>
+        <select id="f-tipo">
+          <option>Anclaje</option><option>Portante</option><option>Semi anclaje</option>
+          <option>Arranque con Desconectadores</option><option>Cuchillas</option>
+          <option>Transformador</option><option>Mufas</option>
+        </select>
+        <label>Estado *</label>
+        <select id="f-estado" onchange="updClasif()">
+          <option value="bueno">Bueno</option><option value="regular">Regular</option>
+          <option value="malo">Malo</option><option value="crítico">Crítico</option>
+        </select>
+        <label>Tipo de daño</label>
+        <select id="f-dano">
+          <option>Ninguno</option><option>Cruceta</option><option>Conductor</option>
+          <option>Aislador</option><option>Poste fisurado</option><option>Base dañada</option>
+        </select>
+      </div>
+
+      <div class="card">
+        <div class="card-title">📏 Distancias y faja vial</div>
+        <label>Dist. eje calzada → poste (m) *</label>
+        <input type="number" id="f-dist" step="0.1" inputmode="decimal" placeholder="0.0" oninput="updClasif()">
+        <label>Distancia a cercos (m)</label>
+        <input type="number" id="f-cerco" step="0.1" inputmode="decimal" placeholder="0.0">
+        <div id="clasif-wrap" style="display:none;margin-top:8px">
+          <span id="clasif-badge" class="cb cb-d">—</span>
+          <div id="reubic" class="reubic"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">📸 Fotografías *</div>
+        <div class="btn-2">
+          <button class="btn btn-o btn-sm" onclick="openCam()">📷 Cámara</button>
+          <button class="btn btn-o btn-sm" onclick="document.getElementById('f-file').click()">🖼 Galería</button>
+        </div>
+        <input type="file" id="f-cam" accept="image/*" capture="environment" style="display:none" onchange="addFotos(this.files)">
+        <input type="file" id="f-file" accept="image/*" style="display:none" onchange="addFotos(this.files)">
+        <div id="foto-grid" class="foto-grid"></div>
+        <div id="foto-warn" style="font-size:12px;color:var(--red);margin-top:6px"></div>
+      </div>
+
+      <div class="card">
+        <label style="margin-top:0">Observaciones</label>
+        <textarea id="f-obs" rows="3" placeholder="Comentarios adicionales..."></textarea>
+      </div>
+
+      <button class="btn btn-p" onclick="guardar()">💾 Guardar inspección</button>
+    </div>
+
+    <!-- MAP -->
+    <div id="sec-map" class="section">
+      <div class="stats">
+        <div class="stat"><div class="stat-v" id="d-tot">0</div><div class="stat-l">Total postes</div></div>
+        <div class="stat w"><div class="stat-v" id="d-crit">0</div><div class="stat-l">Críticos</div></div>
+        <div class="stat r"><div class="stat-v" id="d-fuera">0</div><div class="stat-l">Fuera faja</div></div>
+        <div class="stat"><div class="stat-v" id="d-dano">0%</div><div class="stat-l">% con daño</div></div>
+      </div>
+      <div class="map-wrap"><div id="map"></div></div>
+      <div class="legend">
+        <span><span class="ldot" style="background:#22c55e"></span>Dentro faja</span>
+        <span><span class="ldot" style="background:#eab308"></span>Límite</span>
+        <span><span class="ldot" style="background:#ef4444"></span>Fuera faja</span>
+      </div>
+    </div>
+
+    <!-- LIST -->
+    <div id="sec-list" class="section">
+      <div id="reg-list"><div class="empty"><div class="ei">📋</div><p>Sin registros aún.</p></div></div>
+    </div>
+
+    <!-- DATA -->
+    <div id="sec-data" class="section">
+      <div class="card">
+        <div class="card-title">💾 Respaldo en el equipo</div>
+        <p style="font-size:12px;color:var(--muted);margin-bottom:8px">Guarda una copia con todos tus registros e imágenes. El archivo queda en tu carpeta Descargas.</p>
+        <button class="btn btn-p btn-sm" onclick="expJSON()">💾 Guardar respaldo JSON ahora</button>
+        <button class="btn btn-o btn-sm" onclick="document.getElementById('imp').click()">📂 Restaurar desde respaldo</button>
+        <input type="file" id="imp" accept=".json" style="display:none" onchange="importar(this)">
+      </div>
+      <div class="card">
+        <div class="card-title">📤 Exportar para oficina</div>
+        <button class="btn btn-o btn-sm" onclick="expCSV()">📊 Exportar CSV (Excel)</button>
+        <button class="btn btn-o btn-sm" onclick="expKML()">🗺 Exportar KML (Google Earth)</button>
+      </div>
+      <div class="card">
+        <div class="card-title">⚠️ Zona peligrosa</div>
+        <button class="btn btn-d btn-sm" onclick="borrarTodo()">🗑 Borrar todos los registros</button>
+      </div>
+    </div>
+
+    <!-- GPS HELP -->
+    <div id="sec-gps-help" class="section">
+      <div class="https-card">
+        <div style="font-size:40px;margin-bottom:8px">📡</div>
+        <h2>Activar GPS correctamente</h2>
+        <p>El GPS en el navegador solo funciona cuando la app se sirve por HTTPS (conexión segura). Sigue estos pasos — toma menos de 2 minutos y es completamente gratis.</p>
+      </div>
+
+      <div class="tip">
+        <b>¿Por qué no funciona al abrir el archivo directamente?</b>
+        Los navegadores bloquean el GPS en archivos locales (file://) por seguridad. La solución es publicar la app en un servidor HTTPS gratuito.
+      </div>
+
+      <div class="step-box">
+        <h3>🚀 Método 1: Netlify Drop (el más fácil)</h3>
+        <div class="step">
+          <div class="sn">1</div>
+          <div class="st">
+            <b>Entra a esta página desde tu PC</b>
+            <span>Abre el navegador en tu computador y ve a:</span>
+            <div class="url-box">netlify.com/drop</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="sn">2</div>
+          <div class="st">
+            <b>Arrastra el archivo HTML</b>
+            <span>Arrastra el archivo <b>inspeccion_electrica_v2.html</b> a la zona azul de esa página. Espera 10 segundos.</span>
+          </div>
+        </div>
+        <div class="step">
+          <div class="sn">3</div>
+          <div class="st">
+            <b>Copia la URL que te da Netlify</b>
+            <span>Te entregará una URL del tipo:<br><b>https://algo-random.netlify.app</b><br>Cópiala.</span>
+          </div>
+        </div>
+        <div class="step">
+          <div class="sn">4</div>
+          <div class="st">
+            <b>Ábrela en el teléfono</b>
+            <span>Envíate esa URL por WhatsApp o escríbela en Chrome/Safari del teléfono. El GPS pedirá permiso automáticamente.</span>
+          </div>
+        </div>
+        <div class="step">
+          <div class="sn">5</div>
+          <div class="st">
+            <b>Autoriza la ubicación cuando pregunte</b>
+            <span>El navegador mostrará el cuadro de permiso. Toca <b>"Permitir"</b> y el GPS se activará de inmediato.</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="step-box">
+        <h3>📱 Método 2: GitHub Pages (más permanente)</h3>
+        <div class="step">
+          <div class="sn">1</div>
+          <div class="st">
+            <b>Crea cuenta en GitHub</b>
+            <span>Ve a <b>github.com</b> y crea una cuenta gratuita.</span>
+          </div>
+        </div>
+        <div class="step">
+          <div class="sn">2</div>
+          <div class="st">
+            <b>Crea un repositorio nuevo</b>
+            <span>Llámalo <b>inspeccion</b> y márcalo como público.</span>
+          </div>
+        </div>
+        <div class="step">
+          <div class="sn">3</div>
+          <div class="st">
+            <b>Sube el archivo HTML renombrado a index.html</b>
+            <span>Renombra el archivo a <b>index.html</b> y súbelo al repositorio.</span>
+          </div>
+        </div>
+        <div class="step">
+          <div class="sn">4</div>
+          <div class="st">
+            <b>Activa GitHub Pages</b>
+            <span>Settings → Pages → Branch: main → Save. Tu URL será:<br><b>https://tuusuario.github.io/inspeccion</b></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="tip">
+        <b>✅ Una vez en HTTPS — el GPS funciona así:</b>
+        1. Abre la URL en Chrome o Safari del teléfono<br>
+        2. Ve a la pestaña "Registrar"<br>
+        3. Toca el botón <b>"Activar"</b> en el banner azul oscuro<br>
+        4. Aparece el cuadro de permiso del sistema → toca <b>"Permitir"</b><br>
+        5. Las coordenadas aparecen en 5-15 segundos ✓
+      </div>
+    </div>
+
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ===== DB =====
+const DBN="InspeccionV5",STR="postes";
+let db,lmap,mlayer,wid=null,clat=null,clng=null,cacc=null,fotos=[];
+
+function toast(m,d=3000){
+  const t=document.getElementById('toast');
+  t.textContent=m;t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),d);
+}
+function initDB(){
+  return new Promise((ok,no)=>{
+    const r=indexedDB.open(DBN,1);
+    r.onupgradeneeded=e=>e.target.result.createObjectStore(STR,{keyPath:'id',autoIncrement:true});
+    r.onsuccess=e=>{db=e.target.result;ok()};
+    r.onerror=()=>no("DB");
+  });
+}
+function dbAdd(o){return new Promise((ok,no)=>{const tx=db.transaction([STR],'readwrite');tx.objectStore(STR).add(o).onsuccess=e=>ok(e.target.result);tx.onerror=no});}
+function dbAll(){return new Promise(ok=>{const tx=db.transaction([STR],'readonly');tx.objectStore(STR).getAll().onsuccess=e=>ok(e.target.result||[])});}
+function dbClear(){return new Promise(ok=>{const tx=db.transaction([STR],'readwrite');tx.objectStore(STR).clear().onsuccess=()=>ok()});}
+
+// ===== TABS =====
+const TABS=['form','map','list','data','gps-help'];
+function sw(n){
+  document.querySelectorAll('.tab').forEach((t,i)=>t.classList.toggle('active',TABS[i]===n));
+  document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
+  document.getElementById('sec-'+n).classList.add('active');
+  if(n==='map'||n==='list') refreshDash();
+  if(n==='map'&&lmap) setTimeout(()=>lmap.invalidateSize(),60);
+}
+
+// ===== MAPA =====
+function initMap(){
+  lmap=L.map('map',{zoomControl:true,attributionControl:false}).setView([-33.4489,-70.6693],13);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{maxZoom:19}).addTo(lmap);
+  mlayer=L.layerGroup().addTo(lmap);
+}
+
+// ===== CLASIFICACION =====
+function clasif(d){if(isNaN(d))return'N/A';return d<=15?'Dentro de faja':d<=17?'Límite':'Fuera de faja';}
+function reubic(d,e){
+  const c=clasif(d);
+  if(c==='Fuera de faja')return'⚠️ Requiere reubicación (fuera de faja)';
+  if(c==='Límite')return'⚡ Evaluar posible reubicación';
+  if(e==='crítico')return'⚠️ Requiere reubicación (estado crítico)';
+  return'✅ No requiere reubicación';
+}
+function updClasif(){
+  const d=parseFloat(document.getElementById('f-dist').value);
+  const e=document.getElementById('f-estado').value;
+  const w=document.getElementById('clasif-wrap');
+  const b=document.getElementById('clasif-badge');
+  const r=document.getElementById('reubic');
+  if(!isNaN(d)){
+    w.style.display='block';
+    const c=clasif(d);
+    b.textContent=c;
+    b.className='cb '+(c==='Dentro de faja'?'cb-d':c==='Límite'?'cb-l':'cb-f');
+    r.textContent=reubic(d,e);
+  }else w.style.display='none';
+}
+
+// ===== GPS =====
+function gpsUI(state,lat,lng,acc){
+  const box=document.getElementById('gps-box');
+  const dot=document.getElementById('gdot');
+  const txt=document.getElementById('gtext');
+  const btn=document.getElementById('gbtn');
+  const bar=document.getElementById('abar');
+  const ac=document.getElementById('gacc');
+  box.className='gps-box '+state;
+  if(state==='on'){
+    dot.className='dot on';
+    txt.textContent=lat.toFixed(6)+', '+lng.toFixed(6);
+    btn.textContent='Detener';
+    const q=acc<8?100:acc<20?80:acc<50?55:acc<100?35:15;
+    bar.style.width=q+'%';
+    bar.style.background=acc<15?'#4ade80':acc<50?'#fbbf24':'#f87171';
+    ac.textContent='Precisión: ±'+Math.round(acc)+'m'+(acc<15?' ✓':'');
+  }else if(state==='wait'){
+    dot.className='dot';txt.textContent='Buscando señal GPS...';btn.textContent='Cancelar';
+    bar.style.width='0%';ac.textContent='';
+  }else if(state==='err'){
+    dot.className='dot err';txt.textContent='No se pudo acceder al GPS';btn.textContent='Ver solución →';
+    bar.style.width='0%';ac.textContent='';
+  }else{
+    dot.className='dot';txt.textContent='Toca "Activar" para iniciar';btn.textContent='Activar';
+    bar.style.width='0%';ac.textContent='';
+  }
+}
+
+function toggleGPS(){
+  if(wid!==null){
+    navigator.geolocation.clearWatch(wid);
+    wid=null;clat=null;clng=null;cacc=null;
+    gpsUI('off');return;
+  }
+  if(location.protocol==='file:'){
+    toast('⚠️ El GPS requiere HTTPS. Ve a la pestaña 📡 GPS');
+    sw('gps-help');return;
+  }
+  iniciarGPS();
+}
+
+function iniciarGPS(){
+  if(!navigator.geolocation){
+    gpsUI('err');
+    toast('❌ Este dispositivo no soporta GPS');return;
+  }
+  gpsUI('wait');
+  const opts={enableHighAccuracy:true,maximumAge:2000,timeout:25000};
+  navigator.geolocation.getCurrentPosition(
+    pos=>{
+      clat=pos.coords.latitude;
+      clng=pos.coords.longitude;
+      cacc=pos.coords.accuracy;
+      gpsUI('on',clat,clng,cacc);
+      if(lmap) lmap.setView([clat,clng],16);
+      if(wid) navigator.geolocation.clearWatch(wid);
+      wid=navigator.geolocation.watchPosition(
+        p=>{clat=p.coords.latitude;clng=p.coords.longitude;cacc=p.coords.accuracy;gpsUI('on',clat,clng,cacc);if(lmap&&!lmap._dragging)lmap.setView([clat,clng],16);},
+        e=>{if(e.code===1){gpsUI('err');toast('Permiso denegado. Actívalo en ajustes del sitio.');}else if(clat===null){gpsUI('wait');}},
+        opts
+      );
+    },
+    err=>{
+      if(err.code===1){
+        gpsUI('err');
+        toast('❌ Permiso denegado. Toca los 3 puntos del navegador → Configuración del sitio → Ubicación: Permitir');
+      }else if(err.code===2){
+        gpsUI('err');
+        toast('⚠️ No se pudo obtener señal. Sal al exterior e intenta de nuevo.');
+      }else{
+        gpsUI('err');
+        toast('⚠️ Tiempo agotado. Sal al exterior e intenta de nuevo.');
+      }
+    },
+    opts
+  );
+}
+
+// ===== FOTOS =====
+function openCam(){const i=document.getElementById('f-cam');i.value='';i.click();}
+function addFotos(files){
+  if(!files||!files.length)return;
+  const file=files[0];
+  if(file.size>10*1024*1024){toast('⚠️ Imagen demasiado grande (máx 10MB)');return;}
+  const reader=new FileReader();
+  reader.onload=e=>{
+    const img=new Image();
+    img.onload=()=>{
+      const MAX=1200;
+      let w=img.width,h=img.height;
+      if(w>MAX||h>MAX){const r=Math.min(MAX/w,MAX/h);w=Math.round(w*r);h=Math.round(h*r);}
+      const cv=document.createElement('canvas');
+      cv.width=w;cv.height=h;
+      cv.getContext('2d').drawImage(img,0,0,w,h);
+      fotos.push(cv.toDataURL('image/jpeg',.82));
+      renderFotos();
+      document.getElementById('foto-warn').textContent='';
+    };
+    img.src=e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+function renderFotos(){
+  document.getElementById('foto-grid').innerHTML=fotos.map((f,i)=>
+    `<div class="fthumb"><img src="${f}"><button class="fdel" onclick="delFoto(${i})">✕</button></div>`
+  ).join('');
+}
+function delFoto(i){fotos.splice(i,1);renderFotos();}
+
+// ===== GUARDAR =====
+async function guardar(){
+  const id=document.getElementById('f-id').value.trim();
+  if(!id){toast('⚠️ Ingresa el ID del poste');return;}
+  const dist=parseFloat(document.getElementById('f-dist').value);
+  if(isNaN(dist)){toast('⚠️ Ingresa la distancia al eje de calzada');return;}
+  if(!clat||!clng){
+    if(location.protocol==='file:'){toast('⚠️ GPS requiere HTTPS. Ve a la pestaña 📡 GPS');sw('gps-help');}
+    else toast('⚠️ Activa el GPS y espera las coordenadas');
+    return;
+  }
+  if(!fotos.length){document.getElementById('foto-warn').textContent='⚠️ Debes tomar al menos una foto';return;}
+  const est=document.getElementById('f-estado').value;
+  await dbAdd({
+    posteId:id,tipo:document.getElementById('f-tipo').value,estado:est,
+    dano:document.getElementById('f-dano').value,
+    lat:clat,lng:clng,acc:Math.round(cacc||0),
+    distCalzada:dist,distCerco:parseFloat(document.getElementById('f-cerco').value)||null,
+    observaciones:document.getElementById('f-obs').value,
+    clasificacion:clasif(dist),reubicacion:reubic(dist,est),
+    fotos:fotos.slice(),inspector:'Inspector Terreno',fecha:new Date().toISOString()
+  });
+  ['f-id','f-dist','f-cerco','f-obs'].forEach(x=>document.getElementById(x).value='');
+  document.getElementById('f-dano').value='Ninguno';
+  document.getElementById('f-estado').value='bueno';
+  document.getElementById('clasif-wrap').style.display='none';
+  fotos=[];renderFotos();
+  document.getElementById('foto-warn').textContent='';
+  toast('✅ Registro guardado');
+  await refreshDash();
+}
+
+// ===== DASHBOARD =====
+async function refreshDash(){
+  const ps=await dbAll();
+  const tot=ps.length,crit=ps.filter(p=>p.estado==='crítico').length;
+  const fuera=ps.filter(p=>p.clasificacion==='Fuera de faja').length;
+  const dano=ps.filter(p=>p.dano&&p.dano!=='Ninguno').length;
+  document.getElementById('d-tot').textContent=tot;
+  document.getElementById('d-crit').textContent=crit;
+  document.getElementById('d-fuera').textContent=fuera;
+  document.getElementById('d-dano').textContent=tot?Math.round(dano/tot*100)+'%':'0%';
+  if(mlayer)mlayer.clearLayers();
+  ps.forEach(p=>{
+    if(p.lat&&p.lng){
+      const c=p.clasificacion==='Dentro de faja'?'#22c55e':p.clasificacion==='Límite'?'#eab308':'#ef4444';
+      L.circleMarker([p.lat,p.lng],{radius:9,fillColor:c,color:'#fff',weight:2,fillOpacity:.9})
+        .bindPopup(`<b>${p.posteId}</b><br>${p.tipo}<br>${p.clasificacion}<br>${new Date(p.fecha).toLocaleDateString('es-CL')}`)
+        .addTo(mlayer);
+    }
+  });
+  const cont=document.getElementById('reg-list');
+  if(!ps.length){cont.innerHTML='<div class="empty"><div class="ei">📋</div><p>Sin registros aún.</p></div>';return;}
+  cont.innerHTML=ps.slice().reverse().map(p=>{
+    const bc=p.clasificacion==='Dentro de faja'?'cb-d':p.clasificacion==='Límite'?'cb-l':'cb-f';
+    const foto=p.fotos&&p.fotos[0]?`<img src="${p.fotos[0]}" style="width:56px;height:56px;object-fit:cover;border-radius:10px;flex-shrink:0;border:1.5px solid #d1d5db" alt="">`:'';
+    return`<div class="rc">
+      <div style="display:flex;gap:10px;align-items:flex-start">
+        <div style="flex:1;min-width:0">
+          <div class="ri">${p.posteId}</div>
+          <div class="rt">${p.tipo} · ${new Date(p.fecha).toLocaleDateString('es-CL',{day:'2-digit',month:'short',year:'numeric'})}</div>
+        </div>${foto}
+      </div>
+      <div class="rd">
+        <span class="rp">${p.estado}</span>
+        <span class="cb ${bc}" style="font-size:11px;padding:3px 9px">${p.clasificacion}</span>
+        <span class="rp">${p.distCalzada}m</span>
+        ${p.dano!=='Ninguno'?`<span class="rp wr">${p.dano}</span>`:''}
+        <span class="rp ok">GPS ±${p.acc}m</span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ===== EXPORT =====
+function dl(blob,name){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download=name;
+  document.body.appendChild(a);a.click();document.body.removeChild(a);
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+async function expJSON(){
+  const ps=await dbAll();
+  if(!ps.length){toast('Sin datos');return;}
+  dl(new Blob([JSON.stringify({version:'5.0',exportado:new Date().toISOString(),registros:ps},null,2)],{type:'application/json'}),
+    `inspeccion_respaldo_${new Date().toISOString().slice(0,10)}.json`);
+  toast('✅ Respaldo guardado en Descargas');
+}
+async function expCSV(){
+  const ps=await dbAll();if(!ps.length){toast('Sin datos');return;}
+  const h=['ID','Tipo','Estado','Daño','Lat','Lng','Precision_m','DistCalzada_m','DistCerco_m','Clasificacion','Reubicacion','Observaciones','Fecha'];
+  const rows=ps.map(p=>[p.posteId,p.tipo,p.estado,p.dano,p.lat,p.lng,p.acc||'',p.distCalzada,p.distCerco||'',p.clasificacion,p.reubicacion,`"${(p.observaciones||'').replace(/"/g,"'")}"`,p.fecha]);
+  dl(new Blob(['\uFEFF'+[h.join(','),...rows.map(r=>r.join(','))].join('\n')],{type:'text/csv;charset=utf-8;'}),`postes_${new Date().toISOString().slice(0,10)}.csv`);
+  toast('✅ CSV exportado');
+}
+async function expKML(){
+  const ps=await dbAll();if(!ps.length){toast('Sin datos');return;}
+  let k=`<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2">\n<Document>\n`;
+  ps.forEach(p=>{k+=`<Placemark><name>${p.posteId}</name><description>${p.tipo} - ${p.clasificacion} - ${p.estado}</description><Point><coordinates>${p.lng},${p.lat},0</coordinates></Point></Placemark>\n`;});
+  k+=`</Document>\n</kml>`;
+  dl(new Blob([k],{type:'application/vnd.google-earth.kml+xml'}),`postes_${new Date().toISOString().slice(0,10)}.kml`);
+  toast('✅ KML exportado');
+}
+async function importar(inp){
+  if(!inp.files[0])return;
+  try{
+    const d=JSON.parse(await inp.files[0].text());
+    const regs=d.registros||d;let c=0;
+    for(const r of regs){delete r.id;await dbAdd(r);c++;}
+    toast(`✅ ${c} registros importados`);
+    await refreshDash();
+  }catch(e){toast('❌ Archivo inválido');}
+  inp.value='';
+}
+async function borrarTodo(){
+  if(!confirm('¿Borrar TODOS los registros? Asegúrate de tener un respaldo JSON.'))return;
+  await dbClear();await refreshDash();toast('🗑 Datos eliminados');
+}
+
+// ===== INIT =====
+async function main(){
+  document.getElementById('hdr-fecha').textContent=new Date().toLocaleDateString('es-CL',{weekday:'long',day:'numeric',month:'long'});
+  await initDB();
+  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+  initMap();
+  await refreshDash();
+  if(location.protocol==='file:'){
+    document.getElementById('gps-notice').style.display='block';
+  } else {
+    setTimeout(iniciarGPS,700);
+  }
+}
+main();
+</script>
+</body>
+</html>
